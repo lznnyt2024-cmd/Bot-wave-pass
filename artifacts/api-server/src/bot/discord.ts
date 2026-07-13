@@ -32,13 +32,19 @@ const GUILD_ID = process.env["DISCORD_GUILD_ID"]!;
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
+type ButtonType = "buy" | "info";
+
 interface ProductConfig {
   id: string;
+  type: ButtonType;
   buttonLabel: string;
   buttonStyle: "Primary" | "Secondary" | "Success" | "Danger";
-  name: string;
-  price: number;
-  roleId: string;
+  // Campos de compra
+  name?: string;
+  price?: number;
+  roleId?: string;
+  // Campos de informação
+  message?: string;
 }
 
 interface ProductsConfig {
@@ -100,7 +106,7 @@ function buildEmbedAndRows(config: ProductsConfig) {
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         chunk.map((p) =>
           new ButtonBuilder()
-            .setCustomId(`buy_${p.id}`)
+            .setCustomId(`btn_${p.id}`)
             .setLabel(p.buttonLabel)
             .setStyle(styleMap[p.buttonStyle] ?? ButtonStyle.Primary),
         ),
@@ -140,7 +146,7 @@ async function registerCommands(): Promise<void> {
   logger.info("Slash commands registrados: /comprar, /personalizar");
 }
 
-// ─── Menu principal do /personalizar ─────────────────────────────────────────
+// ─── Menu principal ───────────────────────────────────────────────────────────
 
 function buildMainMenu(): ActionRowBuilder<StringSelectMenuBuilder> {
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -153,9 +159,13 @@ function buildMainMenu(): ActionRowBuilder<StringSelectMenuBuilder> {
           .setDescription("Título, descrição, cor e rodapé")
           .setValue("embed"),
         new StringSelectMenuOptionBuilder()
-          .setLabel("➕ Adicionar botão")
-          .setDescription("Cria um novo botão no painel")
-          .setValue("botao_add"),
+          .setLabel("➕ Adicionar botão de compra")
+          .setDescription("Novo botão que gera um Pix")
+          .setValue("botao_add_buy"),
+        new StringSelectMenuOptionBuilder()
+          .setLabel("➕ Adicionar botão de informação")
+          .setDescription("Botão que exibe uma mensagem")
+          .setValue("botao_add_info"),
         new StringSelectMenuOptionBuilder()
           .setLabel("✏️ Editar botão")
           .setDescription("Altera texto, preço, cor ou cargo")
@@ -218,24 +228,17 @@ function buildEmbedModal(config: ProductsConfig): ModalBuilder {
     );
 }
 
-function buildBotaoAddModal(): ModalBuilder {
+function buildBotaoBuyModal(existing?: ProductConfig): ModalBuilder {
   return new ModalBuilder()
-    .setCustomId("modal_botao_add")
-    .setTitle("➕ Adicionar botão")
+    .setCustomId(existing ? `modal_edit_buy:${existing.id}` : "modal_add_buy")
+    .setTitle(existing ? `✏️ Editar: ${existing.id}` : "➕ Botão de compra")
     .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-          .setCustomId("btn_id")
-          .setLabel("ID único (ex: vip-mensal, sem espaços)")
-          .setStyle(TextInputStyle.Short)
-          .setMaxLength(32)
-          .setRequired(true),
-      ),
       new ActionRowBuilder<TextInputBuilder>().addComponents(
         new TextInputBuilder()
           .setCustomId("btn_label")
           .setLabel("Texto do botão")
           .setStyle(TextInputStyle.Short)
+          .setValue(existing?.buttonLabel ?? "")
           .setMaxLength(80)
           .setRequired(true),
       ),
@@ -244,6 +247,7 @@ function buildBotaoAddModal(): ModalBuilder {
           .setCustomId("btn_price")
           .setLabel("Preço em reais (ex: 50.00)")
           .setStyle(TextInputStyle.Short)
+          .setValue(existing ? String(existing.price ?? "") : "")
           .setMaxLength(10)
           .setRequired(true),
       ),
@@ -252,6 +256,7 @@ function buildBotaoAddModal(): ModalBuilder {
           .setCustomId("btn_roleid")
           .setLabel("ID do cargo após pagamento")
           .setStyle(TextInputStyle.Short)
+          .setValue(existing?.roleId ?? "")
           .setMaxLength(20)
           .setRequired(true),
       ),
@@ -260,52 +265,34 @@ function buildBotaoAddModal(): ModalBuilder {
           .setCustomId("btn_style")
           .setLabel("Cor: Primary | Secondary | Success | Danger")
           .setStyle(TextInputStyle.Short)
-          .setValue("Primary")
+          .setValue(existing?.buttonStyle ?? "Success")
           .setMaxLength(10)
           .setRequired(true),
       ),
     );
 }
 
-function buildBotaoEditModal(product: ProductConfig): ModalBuilder {
+function buildBotaoInfoModal(existing?: ProductConfig): ModalBuilder {
   return new ModalBuilder()
-    .setCustomId(`modal_botao_edit:${product.id}`)
-    .setTitle(`✏️ Editar: ${product.id}`)
+    .setCustomId(existing ? `modal_edit_info:${existing.id}` : "modal_add_info")
+    .setTitle(existing ? `✏️ Editar: ${existing.id}` : "➕ Botão de informação")
     .addComponents(
       new ActionRowBuilder<TextInputBuilder>().addComponents(
         new TextInputBuilder()
           .setCustomId("btn_label")
           .setLabel("Texto do botão")
           .setStyle(TextInputStyle.Short)
-          .setValue(product.buttonLabel)
+          .setValue(existing?.buttonLabel ?? "")
           .setMaxLength(80)
           .setRequired(true),
       ),
       new ActionRowBuilder<TextInputBuilder>().addComponents(
         new TextInputBuilder()
-          .setCustomId("btn_name")
-          .setLabel("Nome do produto")
-          .setStyle(TextInputStyle.Short)
-          .setValue(product.name)
-          .setMaxLength(100)
-          .setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-          .setCustomId("btn_price")
-          .setLabel("Preço em reais (ex: 50.00)")
-          .setStyle(TextInputStyle.Short)
-          .setValue(String(product.price))
-          .setMaxLength(10)
-          .setRequired(true),
-      ),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-          .setCustomId("btn_roleid")
-          .setLabel("ID do cargo após pagamento")
-          .setStyle(TextInputStyle.Short)
-          .setValue(product.roleId)
-          .setMaxLength(20)
+          .setCustomId("btn_message")
+          .setLabel("Mensagem que aparece ao clicar")
+          .setStyle(TextInputStyle.Paragraph)
+          .setValue(existing?.message ?? "")
+          .setMaxLength(2000)
           .setRequired(true),
       ),
       new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -313,7 +300,7 @@ function buildBotaoEditModal(product: ProductConfig): ModalBuilder {
           .setCustomId("btn_style")
           .setLabel("Cor: Primary | Secondary | Success | Danger")
           .setStyle(TextInputStyle.Short)
-          .setValue(product.buttonStyle)
+          .setValue(existing?.buttonStyle ?? "Secondary")
           .setMaxLength(10)
           .setRequired(true),
       ),
@@ -325,18 +312,22 @@ function buildBotaoSelectMenu(
   placeholder: string,
   products: ProductConfig[],
 ): ActionRowBuilder<StringSelectMenuBuilder> {
-  const options = products.map((p) =>
-    new StringSelectMenuOptionBuilder()
-      .setLabel(p.buttonLabel.slice(0, 100))
-      .setDescription(`ID: ${p.id} | R$ ${p.price.toFixed(2)}`)
-      .setValue(p.id),
-  );
-
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(customId)
       .setPlaceholder(placeholder)
-      .addOptions(options),
+      .addOptions(
+        products.map((p) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(p.buttonLabel.slice(0, 100))
+            .setDescription(
+              p.type === "buy"
+                ? `Compra | R$ ${(p.price ?? 0).toFixed(2)} | ${p.buttonStyle}`
+                : `Informação | ${p.buttonStyle}`,
+            )
+            .setValue(p.id),
+        ),
+      ),
   );
 }
 
@@ -345,7 +336,7 @@ function buildBotaoSelectMenu(
 async function handleMenuPersonalizar(
   interaction: StringSelectMenuInteraction,
 ): Promise<void> {
-  const choice = interaction.values[0];
+  const choice = interaction.values[0]!;
   const config = loadConfig();
 
   if (choice === "embed") {
@@ -353,8 +344,13 @@ async function handleMenuPersonalizar(
     return;
   }
 
-  if (choice === "botao_add") {
-    await interaction.showModal(buildBotaoAddModal());
+  if (choice === "botao_add_buy") {
+    await interaction.showModal(buildBotaoBuyModal());
+    return;
+  }
+
+  if (choice === "botao_add_info") {
+    await interaction.showModal(buildBotaoInfoModal());
     return;
   }
 
@@ -362,20 +358,21 @@ async function handleMenuPersonalizar(
     if (config.products.length === 0) {
       await interaction.update({
         content: "Nenhum botão configurado ainda.",
+        embeds: [],
         components: [buildMainMenu()],
       });
       return;
     }
     const lines = config.products.map(
       (p, i) =>
-        `**${i + 1}.** \`${p.id}\` — ${p.buttonLabel}\n> R$ ${p.price.toFixed(2)} | ${p.buttonStyle} | Cargo: \`${p.roleId}\``,
+        `**${i + 1}.** \`${p.id}\` — ${p.buttonLabel} | ${p.type === "buy" ? `R$ ${(p.price ?? 0).toFixed(2)}` : "Informação"} | ${p.buttonStyle}`,
     );
     await interaction.update({
       content: "",
       embeds: [
         new EmbedBuilder()
           .setTitle("🔘 Botões configurados")
-          .setDescription(lines.join("\n\n"))
+          .setDescription(lines.join("\n"))
           .setColor(0x5865f2),
       ],
       components: [buildMainMenu()],
@@ -386,24 +383,18 @@ async function handleMenuPersonalizar(
   if (choice === "botao_edit" || choice === "botao_remove") {
     if (config.products.length === 0) {
       await interaction.update({
-        content: "Nenhum botão configurado para editar/remover.",
+        content: "Nenhum botão para editar/remover.",
+        embeds: [],
         components: [buildMainMenu()],
       });
       return;
     }
-
-    const menuId =
-      choice === "botao_edit" ? "menu_botao_edit" : "menu_botao_remove";
+    const menuId = choice === "botao_edit" ? "menu_botao_edit" : "menu_botao_remove";
     const placeholder =
-      choice === "botao_edit"
-        ? "Qual botão deseja editar?"
-        : "Qual botão deseja remover?";
+      choice === "botao_edit" ? "Qual botão deseja editar?" : "Qual botão deseja remover?";
 
     await interaction.update({
-      content:
-        choice === "botao_edit"
-          ? "Selecione o botão que deseja editar:"
-          : "Selecione o botão que deseja remover:",
+      content: choice === "botao_edit" ? "Selecione o botão para editar:" : "Selecione o botão para remover:",
       embeds: [],
       components: [
         buildBotaoSelectMenu(menuId, placeholder, config.products),
@@ -414,7 +405,7 @@ async function handleMenuPersonalizar(
   }
 }
 
-// ─── Handler de seleção de botão (editar / remover) ──────────────────────────
+// ─── Handler seleção de botão ─────────────────────────────────────────────────
 
 async function handleBotaoSelect(
   interaction: StringSelectMenuInteraction,
@@ -425,29 +416,28 @@ async function handleBotaoSelect(
 
   if (interaction.customId === "menu_botao_edit") {
     if (!product) {
-      await interaction.update({
-        content: `❌ Botão \`${id}\` não encontrado.`,
-        components: [buildMainMenu()],
-      });
+      await interaction.update({ content: `❌ Botão \`${id}\` não encontrado.`, embeds: [], components: [buildMainMenu()] });
       return;
     }
-    await interaction.showModal(buildBotaoEditModal(product));
+    // Mostra o modal correto de acordo com o tipo
+    await interaction.showModal(
+      product.type === "info"
+        ? buildBotaoInfoModal(product)
+        : buildBotaoBuyModal(product),
+    );
     return;
   }
 
   if (interaction.customId === "menu_botao_remove") {
     const index = config.products.findIndex((p) => p.id === id);
     if (index === -1) {
-      await interaction.update({
-        content: `❌ Botão \`${id}\` não encontrado.`,
-        components: [buildMainMenu()],
-      });
+      await interaction.update({ content: `❌ Botão \`${id}\` não encontrado.`, embeds: [], components: [buildMainMenu()] });
       return;
     }
     const removed = config.products.splice(index, 1)[0]!;
     saveConfig(config);
     await interaction.update({
-      content: `🗑️ Botão **${removed.buttonLabel}** removido com sucesso.`,
+      content: `🗑️ Botão **${removed.buttonLabel}** removido.`,
       embeds: [],
       components: [buildMainMenu()],
     });
@@ -462,151 +452,139 @@ async function handleModalSubmit(
 ): Promise<void> {
   const { customId } = interaction;
 
+  // Editar embed
   if (customId === "modal_embed") {
     const config = loadConfig();
     config.embed.title = interaction.fields.getTextInputValue("embed_title");
     config.embed.description = interaction.fields
       .getTextInputValue("embed_description")
       .replace(/\\n/g, "\n");
-    config.embed.color = toValidHex(
-      interaction.fields.getTextInputValue("embed_color"),
-    );
+    config.embed.color = toValidHex(interaction.fields.getTextInputValue("embed_color"));
     config.embed.footer = interaction.fields.getTextInputValue("embed_footer");
     saveConfig(config);
-
-    await interaction.reply({
-      content: "✅ Embed atualizado! Use `/comprar` para ver o resultado.",
-      ephemeral: true,
-    });
+    await interaction.reply({ content: "✅ Embed atualizado! Use `/comprar` para ver.", ephemeral: true });
     return;
   }
 
-  if (customId === "modal_botao_add") {
+  // Adicionar botão de compra
+  if (customId === "modal_add_buy") {
     const config = loadConfig();
-    const id = interaction.fields
-      .getTextInputValue("btn_id")
-      .trim()
-      .replace(/\s+/g, "-");
-
-    if (config.products.some((p) => p.id === id)) {
-      await interaction.reply({
-        content: `❌ Já existe um botão com ID \`${id}\`. Escolha outro.`,
-        ephemeral: true,
-      });
-      return;
-    }
-
-    const price = parseFloat(
-      interaction.fields.getTextInputValue("btn_price").replace(",", "."),
-    );
-    if (isNaN(price) || price <= 0) {
-      await interaction.reply({
-        content: "❌ Preço inválido. Use o formato: `50.00`",
-        ephemeral: true,
-      });
-      return;
-    }
-
     const label = interaction.fields.getTextInputValue("btn_label");
+    const price = parseFloat(interaction.fields.getTextInputValue("btn_price").replace(",", "."));
+    if (isNaN(price) || price <= 0) {
+      await interaction.reply({ content: "❌ Preço inválido. Use o formato: `50.00`", ephemeral: true });
+      return;
+    }
+    // Gera ID a partir do label
+    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) + "-" + Date.now().toString().slice(-4);
     config.products.push({
       id,
+      type: "buy",
       buttonLabel: label,
+      buttonStyle: toValidStyle(interaction.fields.getTextInputValue("btn_style")),
       name: label,
       price,
       roleId: interaction.fields.getTextInputValue("btn_roleid").trim(),
-      buttonStyle: toValidStyle(
-        interaction.fields.getTextInputValue("btn_style"),
-      ),
     });
     saveConfig(config);
-
-    await interaction.reply({
-      content: `✅ Botão \`${id}\` adicionado! Use \`/comprar\` para ver o painel.`,
-      ephemeral: true,
-    });
+    await interaction.reply({ content: `✅ Botão de compra **${label}** adicionado!`, ephemeral: true });
     return;
   }
 
-  if (customId.startsWith("modal_botao_edit:")) {
-    const id = customId.replace("modal_botao_edit:", "");
+  // Adicionar botão de informação
+  if (customId === "modal_add_info") {
+    const config = loadConfig();
+    const label = interaction.fields.getTextInputValue("btn_label");
+    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) + "-" + Date.now().toString().slice(-4);
+    config.products.push({
+      id,
+      type: "info",
+      buttonLabel: label,
+      buttonStyle: toValidStyle(interaction.fields.getTextInputValue("btn_style")),
+      message: interaction.fields.getTextInputValue("btn_message").replace(/\\n/g, "\n"),
+    });
+    saveConfig(config);
+    await interaction.reply({ content: `✅ Botão de informação **${label}** adicionado!`, ephemeral: true });
+    return;
+  }
+
+  // Editar botão de compra
+  if (customId.startsWith("modal_edit_buy:")) {
+    const id = customId.replace("modal_edit_buy:", "");
     const config = loadConfig();
     const product = config.products.find((p) => p.id === id);
-
-    if (!product) {
-      await interaction.reply({
-        content: `❌ Botão \`${id}\` não encontrado.`,
-        ephemeral: true,
-      });
-      return;
-    }
-
-    const price = parseFloat(
-      interaction.fields.getTextInputValue("btn_price").replace(",", "."),
-    );
+    if (!product) { await interaction.reply({ content: `❌ Botão \`${id}\` não encontrado.`, ephemeral: true }); return; }
+    const price = parseFloat(interaction.fields.getTextInputValue("btn_price").replace(",", "."));
     if (isNaN(price) || price <= 0) {
-      await interaction.reply({
-        content: "❌ Preço inválido. Use o formato: `50.00`",
-        ephemeral: true,
-      });
+      await interaction.reply({ content: "❌ Preço inválido. Use o formato: `50.00`", ephemeral: true });
       return;
     }
-
     product.buttonLabel = interaction.fields.getTextInputValue("btn_label");
-    product.name = interaction.fields.getTextInputValue("btn_name");
+    product.name = product.buttonLabel;
     product.price = price;
     product.roleId = interaction.fields.getTextInputValue("btn_roleid").trim();
-    product.buttonStyle = toValidStyle(
-      interaction.fields.getTextInputValue("btn_style"),
-    );
+    product.buttonStyle = toValidStyle(interaction.fields.getTextInputValue("btn_style"));
     saveConfig(config);
+    await interaction.reply({ content: `✅ Botão \`${id}\` atualizado!`, ephemeral: true });
+    return;
+  }
 
-    await interaction.reply({
-      content: `✅ Botão \`${id}\` atualizado! Use \`/comprar\` para ver o painel.`,
-      ephemeral: true,
-    });
+  // Editar botão de informação
+  if (customId.startsWith("modal_edit_info:")) {
+    const id = customId.replace("modal_edit_info:", "");
+    const config = loadConfig();
+    const product = config.products.find((p) => p.id === id);
+    if (!product) { await interaction.reply({ content: `❌ Botão \`${id}\` não encontrado.`, ephemeral: true }); return; }
+    product.buttonLabel = interaction.fields.getTextInputValue("btn_label");
+    product.message = interaction.fields.getTextInputValue("btn_message").replace(/\\n/g, "\n");
+    product.buttonStyle = toValidStyle(interaction.fields.getTextInputValue("btn_style"));
+    saveConfig(config);
+    await interaction.reply({ content: `✅ Botão \`${id}\` atualizado!`, ephemeral: true });
     return;
   }
 }
 
-// ─── Botão de compra ──────────────────────────────────────────────────────────
+// ─── Cliques nos botões do painel ─────────────────────────────────────────────
 
-async function handleBuyButton(
-  interaction: Interaction,
-): Promise<void> {
-  if (!interaction.isButton() || !interaction.customId.startsWith("buy_"))
-    return;
+async function handlePanelButton(interaction: Interaction): Promise<void> {
+  if (!interaction.isButton() || !interaction.customId.startsWith("btn_")) return;
 
-  const productId = interaction.customId.replace("buy_", "");
+  const productId = interaction.customId.replace("btn_", "");
   const config = loadConfig();
   const product = config.products.find((p) => p.id === productId);
 
   if (!product) {
+    await interaction.reply({ content: "❌ Produto não encontrado.", ephemeral: true });
+    return;
+  }
+
+  // Botão de informação — apenas exibe a mensagem
+  if (product.type === "info") {
     await interaction.reply({
-      content: "❌ Produto não encontrado. Contate um administrador.",
-      flags: 64, // ephemeral
+      content: product.message ?? "Sem conteúdo configurado.",
+      ephemeral: true,
     });
     return;
   }
 
-  await interaction.deferReply({ flags: 64 }); // ephemeral
+  // Botão de compra — gera Pix
+  await interaction.deferReply({ flags: 64 });
 
   try {
     const { billingId, pixCode, billingUrl, qrCodeBuffer } =
-      await createBilling(interaction.user.id, product.name, product.price);
+      await createBilling(interaction.user.id, product.name ?? product.buttonLabel, product.price ?? 0);
 
-    registerPayment(billingId, interaction.user.id, product.roleId);
+    registerPayment(billingId, interaction.user.id, product.roleId ?? "");
 
-    const attachment = new AttachmentBuilder(qrCodeBuffer, {
-      name: "qrcode.png",
-    });
+    const attachment = new AttachmentBuilder(qrCodeBuffer, { name: "qrcode.png" });
 
     const replyEmbed = new EmbedBuilder()
       .setColor(0x00c853)
       .setTitle("✅ Pix gerado!")
       .setDescription(
         [
-          `**Produto:** ${product.name}`,
-          `**Valor:** R$ ${product.price.toFixed(2).replace(".", ",")}`,
+          `**Produto:** ${product.name ?? product.buttonLabel}`,
+          `**Valor:** R$ ${(product.price ?? 0).toFixed(2).replace(".", ",")}`,
           "",
           pixCode
             ? `📋 **Pix Copia e Cola:**\n\`\`\`${pixCode}\`\`\``
@@ -621,40 +599,26 @@ async function handleBuyButton(
       .setFooter({ text: "Este Pix expira em 30 minutos" });
 
     await interaction.editReply({ embeds: [replyEmbed], files: [attachment] });
-    logger.info(
-      { billingId, userId: interaction.user.id, product: product.id },
-      "Pix enviado ao usuário",
-    );
+    logger.info({ billingId, userId: interaction.user.id, product: product.id }, "Pix enviado");
   } catch (err) {
     logger.error({ err }, "Erro ao gerar cobrança");
-    await interaction.editReply({
-      content:
-        "❌ Ocorreu um erro ao gerar o Pix. Tente novamente em instantes.",
-    });
+    await interaction.editReply({ content: "❌ Erro ao gerar o Pix. Tente novamente." });
   }
 }
 
 // ─── Atribuir cargo ───────────────────────────────────────────────────────────
 
-export async function assignRole(
-  discordUserId: string,
-  roleId: string,
-): Promise<void> {
+export async function assignRole(discordUserId: string, roleId: string): Promise<void> {
   try {
     const guild = await client.guilds.fetch(GUILD_ID);
     const member = await guild.members.fetch(discordUserId);
     await member.roles.add(roleId);
     logger.info({ discordUserId, roleId }, "Cargo atribuído");
-
     try {
       const config = loadConfig();
       const product = config.products.find((p) => p.roleId === roleId);
-      await member.send(
-        `🎉 Pagamento confirmado! Você recebeu o cargo **${product?.name ?? ""}** no servidor.`,
-      );
-    } catch {
-      logger.info({ discordUserId }, "Não foi possível enviar DM ao usuário");
-    }
+      await member.send(`🎉 Pagamento confirmado! Você recebeu o cargo **${product?.name ?? ""}** no servidor.`);
+    } catch { /* DM bloqueada */ }
   } catch (err) {
     logger.error({ err, discordUserId }, "Erro ao atribuir cargo");
   }
@@ -685,31 +649,21 @@ export async function startBot(): Promise<void> {
       } else if (interaction.isStringSelectMenu()) {
         if (interaction.customId === "menu_personalizar") {
           await handleMenuPersonalizar(interaction);
-        } else if (
-          interaction.customId === "menu_botao_edit" ||
-          interaction.customId === "menu_botao_remove"
-        ) {
+        } else if (interaction.customId === "menu_botao_edit" || interaction.customId === "menu_botao_remove") {
           await handleBotaoSelect(interaction);
         }
       } else if (interaction.isModalSubmit()) {
         await handleModalSubmit(interaction);
       } else if (interaction.isButton()) {
-        await handleBuyButton(interaction);
+        await handlePanelButton(interaction);
       }
     } catch (err) {
       logger.error({ err }, "Erro não tratado em interaction");
       try {
-        const msg = { content: "❌ Ocorreu um erro inesperado.", ephemeral: true };
-        if (
-          interaction.isRepliable() &&
-          !interaction.replied &&
-          !interaction.deferred
-        ) {
-          await interaction.reply(msg);
+        if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+          await interaction.reply({ content: "❌ Ocorreu um erro inesperado.", ephemeral: true });
         }
-      } catch {
-        // silencioso
-      }
+      } catch { /* silencioso */ }
     }
   });
 

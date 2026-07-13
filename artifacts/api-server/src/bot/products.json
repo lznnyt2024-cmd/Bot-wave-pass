@@ -7,9 +7,17 @@
   },
   "products": [
     {
+      "id": "termos",
+      "type": "info",
+      "buttonLabel": "📜 Termos e Políticas",
+      "buttonStyle": "Secondary",
+      "message": "**📜 Termos e Políticas**\n\nAo adquirir o Wave Pass, você concorda com os seguintes termos:\n\n• O acesso é pessoal e intransferível.\n• Não realizamos reembolsos após a ativação do cargo.\n• O descumprimento das regras do servidor pode resultar na remoção do cargo sem direito a reembolso.\n\nEm caso de dúvidas, entre em contato com a equipe de suporte."
+    },
+    {
       "id": "wave-pass",
-      "buttonLabel": "🛒 Wave Pass — R$ 150",
-      "buttonStyle": "Primary",
+      "type": "buy",
+      "buttonLabel": "Comprar",
+      "buttonStyle": "Success",
       "name": "Wave Pass",
       "price": 150,
       "roleId": "1526043118418526369"
