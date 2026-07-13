@@ -18,3 +18,12 @@ expertMode = true
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[userenv]
+
+[userenv.shared]
+DISCORD_CHANNEL_ID = "1526045979223261366"
+DISCORD_GUILD_ID = "1513894598378917888"
+DISCORD_ROLE_ID = "1526043118418526369"
+PRODUCT_NAME = "Wave Pass"
+PRODUCT_PRICE = "150"

@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startBot } from "./bot/discord";
 
 const rawPort = process.env["PORT"];
 
@@ -20,6 +21,11 @@ app.listen(port, (err) => {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
   }
-
   logger.info({ port }, "Server listening");
+});
+
+// Inicia o bot Discord de forma assíncrona
+startBot().catch((err) => {
+  logger.error({ err }, "Falha ao iniciar bot Discord");
+  process.exit(1);
 });
