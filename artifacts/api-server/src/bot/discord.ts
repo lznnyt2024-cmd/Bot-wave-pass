@@ -44,6 +44,7 @@ interface ProductConfig {
   price?: number;
   roleId?: string;
   // Campos de informação
+  embedTitle?: string;
   message?: string;
 }
 
@@ -288,11 +289,20 @@ function buildBotaoInfoModal(existing?: ProductConfig): ModalBuilder {
       ),
       new ActionRowBuilder<TextInputBuilder>().addComponents(
         new TextInputBuilder()
+          .setCustomId("btn_embed_title")
+          .setLabel("Título do embed")
+          .setStyle(TextInputStyle.Short)
+          .setValue(existing?.embedTitle ?? "")
+          .setMaxLength(256)
+          .setRequired(true),
+      ),
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
           .setCustomId("btn_message")
-          .setLabel("Mensagem que aparece ao clicar")
+          .setLabel("Conteúdo (use \\n para pular linha)")
           .setStyle(TextInputStyle.Paragraph)
           .setValue(existing?.message ?? "")
-          .setMaxLength(2000)
+          .setMaxLength(4000)
           .setRequired(true),
       ),
       new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -501,6 +511,7 @@ async function handleModalSubmit(
       type: "info",
       buttonLabel: label,
       buttonStyle: toValidStyle(interaction.fields.getTextInputValue("btn_style")),
+      embedTitle: interaction.fields.getTextInputValue("btn_embed_title"),
       message: interaction.fields.getTextInputValue("btn_message").replace(/\\n/g, "\n"),
     });
     saveConfig(config);
@@ -536,6 +547,7 @@ async function handleModalSubmit(
     const product = config.products.find((p) => p.id === id);
     if (!product) { await interaction.reply({ content: `❌ Botão \`${id}\` não encontrado.`, ephemeral: true }); return; }
     product.buttonLabel = interaction.fields.getTextInputValue("btn_label");
+    product.embedTitle = interaction.fields.getTextInputValue("btn_embed_title");
     product.message = interaction.fields.getTextInputValue("btn_message").replace(/\\n/g, "\n");
     product.buttonStyle = toValidStyle(interaction.fields.getTextInputValue("btn_style"));
     saveConfig(config);
@@ -558,10 +570,15 @@ async function handlePanelButton(interaction: Interaction): Promise<void> {
     return;
   }
 
-  // Botão de informação — apenas exibe a mensagem
+  // Botão de informação — exibe como embed
   if (product.type === "info") {
     await interaction.reply({
-      content: product.message ?? "Sem conteúdo configurado.",
+      embeds: [
+        new EmbedBuilder()
+          .setColor(0x5865f2)
+          .setTitle(product.embedTitle ?? product.buttonLabel)
+          .setDescription(product.message ?? "Sem conteúdo configurado."),
+      ],
       ephemeral: true,
     });
     return;
