@@ -7,93 +7,141 @@ import {
   ButtonStyle,
   AttachmentBuilder,
   Events,
-  type TextChannel,
+  REST,
+  Routes,
+  SlashCommandBuilder,
   type Interaction,
+  type ChatInputCommandInteraction,
 } from "discord.js";
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 import { createBilling } from "./abacatepay";
 import { registerPayment } from "./store";
 import { logger } from "../lib/logger";
 
-const GUILD_ID = process.env["DISCORD_GUILD_ID"]!;
-const ROLE_ID = process.env["DISCORD_ROLE_ID"]!;
-const CHANNEL_ID = process.env["DISCORD_CHANNEL_ID"]!;
-const PRODUCT_NAME = process.env["PRODUCT_NAME"] ?? "Produto";
-const PRODUCT_PRICE = process.env["PRODUCT_PRICE"] ?? "0";
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const BUY_BUTTON_ID = "buy_wave_pass";
+const GUILD_ID = process.env["DISCORD_GUILD_ID"]!;
+
+// ─── Tipos do arquivo de configuração ──────────────────────────────────────
+
+interface ProductConfig {
+  id: string;
+  buttonLabel: string;
+  buttonStyle: "Primary" | "Secondary" | "Success" | "Danger";
+  name: string;
+  price: number;
+  roleId: string;
+}
+
+interface ProductsConfig {
+  embed: {
+    title: string;
+    description: string;
+    color: string;
+    footer: string;
+  };
+  products: ProductConfig[];
+}
+
+function loadConfig(): ProductsConfig {
+  const configPath = join(__dirname, "products.json");
+  return JSON.parse(readFileSync(configPath, "utf-8")) as ProductsConfig;
+}
+
+function hexToNumber(hex: string): number {
+  return parseInt(hex.replace("#", ""), 16);
+}
+
+const styleMap: Record<string, ButtonStyle> = {
+  Primary: ButtonStyle.Primary,
+  Secondary: ButtonStyle.Secondary,
+  Success: ButtonStyle.Success,
+  Danger: ButtonStyle.Danger,
+};
+
+// ─── Cliente Discord ────────────────────────────────────────────────────────
 
 export const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
 });
 
-function buildSalesEmbed(): EmbedBuilder {
-  return new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setTitle(`🌊 ${PRODUCT_NAME}`)
-    .setDescription(
-      [
-        `Adquira agora o **${PRODUCT_NAME}** e tenha acesso exclusivo!`,
-        "",
-        `💰 **Valor:** R$ ${Number(PRODUCT_PRICE).toFixed(2).replace(".", ",")}`,
-        `⚡ **Pagamento:** Pix (aprovação instantânea)`,
-        "",
-        "Clique em **Comprar** para gerar seu Pix na hora.",
-      ].join("\n"),
-    )
-    .setFooter({ text: "Pagamento seguro via AbacatePay • Pix instantâneo" })
+// ─── Slash command /comprar ─────────────────────────────────────────────────
+
+async function registerCommands(): Promise<void> {
+  const token = process.env["DISCORD_TOKEN"]!;
+  const clientId = client.user!.id;
+
+  const command = new SlashCommandBuilder()
+    .setName("comprar")
+    .setDescription("Envia o painel de vendas com os botões de pagamento");
+
+  const rest = new REST().setToken(token);
+  await rest.put(Routes.applicationGuildCommands(clientId, GUILD_ID), {
+    body: [command.toJSON()],
+  });
+
+  logger.info("Slash command /comprar registrado");
+}
+
+// ─── Handlers ───────────────────────────────────────────────────────────────
+
+async function handleSlashComprar(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  const config = loadConfig();
+
+  const embed = new EmbedBuilder()
+    .setColor(hexToNumber(config.embed.color))
+    .setTitle(config.embed.title)
+    .setDescription(config.embed.description)
+    .setFooter({ text: config.embed.footer })
     .setTimestamp();
-}
 
-function buildBuyButton(): ActionRowBuilder<ButtonBuilder> {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(BUY_BUTTON_ID)
-      .setLabel("🛒 Comprar")
-      .setStyle(ButtonStyle.Primary),
-  );
-}
-
-async function sendOrUpdateSalesEmbed(): Promise<void> {
-  try {
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    if (!channel || !channel.isTextBased()) {
-      logger.error({ CHANNEL_ID }, "Canal não encontrado ou não é texto");
-      return;
-    }
-
-    const textChannel = channel as TextChannel;
-    const messages = await textChannel.messages.fetch({ limit: 10 });
-
-    // Procura mensagem anterior do bot para atualizar
-    const existing = messages.find(
-      (m) => m.author.id === client.user?.id && m.embeds.length > 0,
+  // Divide os botões em linhas de até 5 (limite do Discord)
+  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+  for (let i = 0; i < config.products.length; i += 5) {
+    const chunk = config.products.slice(i, i + 5);
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      chunk.map((p) =>
+        new ButtonBuilder()
+          .setCustomId(`buy_${p.id}`)
+          .setLabel(p.buttonLabel)
+          .setStyle(styleMap[p.buttonStyle] ?? ButtonStyle.Primary),
+      ),
     );
-
-    const embed = buildSalesEmbed();
-    const row = buildBuyButton();
-
-    if (existing) {
-      await existing.edit({ embeds: [embed], components: [row] });
-      logger.info("Embed de vendas atualizado");
-    } else {
-      await textChannel.send({ embeds: [embed], components: [row] });
-      logger.info("Embed de vendas enviado");
-    }
-  } catch (err) {
-    logger.error({ err }, "Erro ao enviar embed de vendas");
+    rows.push(row);
   }
+
+  await interaction.reply({ embeds: [embed], components: rows });
 }
 
-async function handleBuyButton(interaction: Interaction): Promise<void> {
-  if (!interaction.isButton() || interaction.customId !== BUY_BUTTON_ID) return;
+async function handleBuyButton(
+  interaction: Interaction,
+): Promise<void> {
+  if (!interaction.isButton()) return;
+  if (!interaction.customId.startsWith("buy_")) return;
+
+  const productId = interaction.customId.replace("buy_", "");
+  const config = loadConfig();
+  const product = config.products.find((p) => p.id === productId);
+
+  if (!product) {
+    await interaction.reply({
+      content: "❌ Produto não encontrado. Contate um administrador.",
+      ephemeral: true,
+    });
+    return;
+  }
 
   await interaction.deferReply({ ephemeral: true });
 
   try {
     const { billingId, pixCode, billingUrl, qrCodeBuffer } =
-      await createBilling(interaction.user.id);
+      await createBilling(interaction.user.id, product.name, product.price);
 
-    registerPayment(billingId, interaction.user.id);
+    registerPayment(billingId, interaction.user.id, product.roleId);
 
     const attachment = new AttachmentBuilder(qrCodeBuffer, {
       name: "qrcode.png",
@@ -104,14 +152,11 @@ async function handleBuyButton(interaction: Interaction): Promise<void> {
       .setTitle("✅ Pix gerado!")
       .setDescription(
         [
-          `**Produto:** ${PRODUCT_NAME}`,
-          `**Valor:** R$ ${Number(PRODUCT_PRICE).toFixed(2).replace(".", ",")}`,
+          `**Produto:** ${product.name}`,
+          `**Valor:** R$ ${product.price.toFixed(2).replace(".", ",")}`,
           "",
           pixCode
-            ? [
-                "📋 **Pix Copia e Cola:**",
-                `\`\`\`${pixCode}\`\`\``,
-              ].join("\n")
+            ? `📋 **Pix Copia e Cola:**\n\`\`\`${pixCode}\`\`\``
             : `🔗 **Link de pagamento:** ${billingUrl}`,
           "",
           "📸 **QR Code abaixo** — escaneie com seu banco.",
@@ -122,28 +167,41 @@ async function handleBuyButton(interaction: Interaction): Promise<void> {
       .setImage("attachment://qrcode.png")
       .setFooter({ text: "Este Pix expira em 30 minutos" });
 
-    await interaction.editReply({ embeds: [replyEmbed], files: [attachment] });
-    logger.info({ billingId, userId: interaction.user.id }, "Pix enviado ao usuário");
+    await interaction.editReply({
+      embeds: [replyEmbed],
+      files: [attachment],
+    });
+
+    logger.info(
+      { billingId, userId: interaction.user.id, product: product.id },
+      "Pix enviado ao usuário",
+    );
   } catch (err) {
     logger.error({ err }, "Erro ao gerar cobrança");
     await interaction.editReply({
       content:
-        "❌ Ocorreu um erro ao gerar o Pix. Tente novamente em alguns segundos.",
+        "❌ Ocorreu um erro ao gerar o Pix. Tente novamente em instantes.",
     });
   }
 }
 
-export async function assignRole(discordUserId: string): Promise<void> {
+// ─── Atribuir cargo ─────────────────────────────────────────────────────────
+
+export async function assignRole(
+  discordUserId: string,
+  roleId: string,
+): Promise<void> {
   try {
     const guild = await client.guilds.fetch(GUILD_ID);
     const member = await guild.members.fetch(discordUserId);
-    await member.roles.add(ROLE_ID);
-    logger.info({ discordUserId, ROLE_ID }, "Cargo atribuído com sucesso");
+    await member.roles.add(roleId);
+    logger.info({ discordUserId, roleId }, "Cargo atribuído com sucesso");
 
-    // Notifica o usuário por DM
     try {
+      const config = loadConfig();
+      const product = config.products.find((p) => p.roleId === roleId);
       await member.send(
-        `🎉 Pagamento confirmado! Você recebeu o cargo **${PRODUCT_NAME}** no servidor.`,
+        `🎉 Pagamento confirmado! Você recebeu o cargo **${product?.name ?? ""}** no servidor.`,
       );
     } catch {
       logger.info({ discordUserId }, "Não foi possível enviar DM ao usuário");
@@ -153,13 +211,21 @@ export async function assignRole(discordUserId: string): Promise<void> {
   }
 }
 
+// ─── Inicialização ───────────────────────────────────────────────────────────
+
 export async function startBot(): Promise<void> {
   client.once(Events.ClientReady, async (c) => {
     logger.info({ tag: c.user.tag }, "Bot Discord conectado");
-    await sendOrUpdateSalesEmbed();
+    await registerCommands();
   });
 
-  client.on(Events.InteractionCreate, handleBuyButton);
+  client.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.isChatInputCommand() && interaction.commandName === "comprar") {
+      await handleSlashComprar(interaction);
+    } else {
+      await handleBuyButton(interaction);
+    }
+  });
 
   const token = process.env["DISCORD_TOKEN"];
   if (!token) throw new Error("DISCORD_TOKEN não configurado");

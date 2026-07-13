@@ -16,22 +16,20 @@ webhookRouter.post("/webhook/abacatepay", async (req, res) => {
   try {
     const event = body["event"] as string | undefined;
 
-    // Suporta diferentes formatos de evento da AbacatePay
-    if (!event?.includes("paid") && !event?.includes("PAID")) {
+    // Ignora eventos que não sejam de pagamento confirmado
+    if (!event?.toLowerCase().includes("paid")) {
       res.json({ ok: true, skipped: true });
       return;
     }
 
-    // Tenta extrair o billing ID de diferentes formatos de payload
+    // Extrai o billing ID de diferentes formatos possíveis de payload
     const data = body["data"] as Record<string, unknown> | undefined;
     const billing =
       (data?.["billing"] as Record<string, unknown> | undefined) ??
       (data?.["pixQrCode"] as Record<string, unknown> | undefined) ??
       data;
 
-    const billingId = String(
-      billing?.["id"] ?? body["id"] ?? "",
-    );
+    const billingId = String(billing?.["id"] ?? body["id"] ?? "");
 
     if (!billingId) {
       logger.warn({ body }, "Webhook sem billing ID");
@@ -39,15 +37,15 @@ webhookRouter.post("/webhook/abacatepay", async (req, res) => {
       return;
     }
 
-    const discordUserId = resolvePayment(billingId);
-    if (!discordUserId) {
+    const entry = resolvePayment(billingId);
+    if (!entry) {
       logger.warn({ billingId }, "Billing ID não encontrado no store");
-      res.json({ ok: true, note: "billing não mapeado (pode já ter sido processado)" });
+      res.json({ ok: true, note: "billing não mapeado ou já processado" });
       return;
     }
 
-    await assignRole(discordUserId);
-    res.json({ ok: true, discordUserId, billingId });
+    await assignRole(entry.discordUserId, entry.roleId);
+    res.json({ ok: true, discordUserId: entry.discordUserId, billingId });
   } catch (err) {
     logger.error({ err }, "Erro ao processar webhook");
     res.status(500).json({ ok: false, error: "erro interno" });

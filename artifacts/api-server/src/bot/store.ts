@@ -1,15 +1,24 @@
 /**
- * In-memory store that maps AbacatePay billing IDs to Discord user IDs.
- * Cleared on restart — sufficient for short-lived Pix charges.
+ * In-memory store que mapeia billing ID → { discordUserId, roleId }.
+ * Suficiente para cobranças Pix de curta duração.
  */
-const pendingPayments = new Map<string, string>();
-
-export function registerPayment(billingId: string, discordUserId: string): void {
-  pendingPayments.set(billingId, discordUserId);
+interface PaymentEntry {
+  discordUserId: string;
+  roleId: string;
 }
 
-export function resolvePayment(billingId: string): string | undefined {
-  const userId = pendingPayments.get(billingId);
-  if (userId) pendingPayments.delete(billingId);
-  return userId;
+const pendingPayments = new Map<string, PaymentEntry>();
+
+export function registerPayment(
+  billingId: string,
+  discordUserId: string,
+  roleId: string,
+): void {
+  pendingPayments.set(billingId, { discordUserId, roleId });
+}
+
+export function resolvePayment(billingId: string): PaymentEntry | undefined {
+  const entry = pendingPayments.get(billingId);
+  if (entry) pendingPayments.delete(billingId);
+  return entry;
 }

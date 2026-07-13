@@ -12,11 +12,10 @@ export interface BillingResult {
 
 export async function createBilling(
   discordUserId: string,
+  productName: string,
+  productPrice: number,
 ): Promise<BillingResult> {
   const apiKey = process.env["ABACATEPAY_API_KEY"];
-  const productName = process.env["PRODUCT_NAME"] ?? "Produto";
-  const productPrice = Number(process.env["PRODUCT_PRICE"] ?? "0");
-
   if (!apiKey) throw new Error("ABACATEPAY_API_KEY não configurada");
 
   const body = {
@@ -28,7 +27,7 @@ export async function createBilling(
         name: productName,
         description: productName,
         quantity: 1,
-        price: Math.round(productPrice * 100), // em centavos
+        price: Math.round(productPrice * 100), // centavos
       },
     ],
     metadata: { discordUserId },
@@ -49,47 +48,38 @@ export async function createBilling(
   logger.info({ json }, "AbacatePay billing response");
 
   if (!res.ok) {
-    throw new Error(
-      `AbacatePay erro ${res.status}: ${JSON.stringify(json)}`,
-    );
+    throw new Error(`AbacatePay erro ${res.status}: ${JSON.stringify(json)}`);
   }
 
   const data = (json["data"] ?? json) as Record<string, unknown>;
-
   const billingId = String(data["id"] ?? "");
   const billingUrl = String(data["url"] ?? "");
 
-  // Tenta obter o código Pix (EMV) em diferentes campos possíveis da API
-  const pixCode =
-    (
-      (data["pixInfo"] as Record<string, unknown> | undefined)?.[
-        "brCode"
-      ] ??
-      data["brCode"] ??
-      data["pixCode"] ??
-      data["emv"] ??
-      null
-    ) as string | null;
+  // Tenta encontrar o código Pix EMV em diferentes campos possíveis
+  const pixInfo = data["pixInfo"] as Record<string, unknown> | undefined;
+  const pixCode = (
+    pixInfo?.["brCode"] ??
+    data["brCode"] ??
+    data["pixCode"] ??
+    data["emv"] ??
+    null
+  ) as string | null;
 
-  // Tenta obter imagem do QR code embutida na resposta
-  const qrCodeBase64 =
-    (
-      (data["pixInfo"] as Record<string, unknown> | undefined)?.[
-        "brCodeBase64"
-      ] ??
-      data["brCodeBase64"] ??
-      data["qrCodeBase64"] ??
-      null
-    ) as string | null;
+  // Tenta encontrar imagem base64 do QR code na resposta
+  const qrCodeBase64 = (
+    pixInfo?.["brCodeBase64"] ??
+    data["brCodeBase64"] ??
+    data["qrCodeBase64"] ??
+    null
+  ) as string | null;
 
   let qrCodeBuffer: Buffer;
 
   if (qrCodeBase64) {
-    // Remove prefixo data:image/png;base64, se presente
     const base64Data = qrCodeBase64.replace(/^data:image\/\w+;base64,/, "");
     qrCodeBuffer = Buffer.from(base64Data, "base64");
   } else {
-    // Gera QR code a partir do código Pix ou da URL de pagamento
+    // Gera QR code do código Pix ou da URL de pagamento como fallback
     const qrSource = pixCode ?? billingUrl;
     qrCodeBuffer = await QRCode.toBuffer(qrSource, {
       type: "png",

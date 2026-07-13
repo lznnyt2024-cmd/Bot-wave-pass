@@ -1,0 +1,18 @@
+{
+  "embed": {
+    "title": "🌊 Wave Pass",
+    "description": "Adquira agora seu passe e tenha acesso exclusivo ao servidor!\n\n⚡ **Pagamento:** Pix (aprovação instantânea)\n\nEscolha um plano abaixo:",
+    "color": "#5865F2",
+    "footer": "Pagamento seguro via AbacatePay • Pix instantâneo"
+  },
+  "products": [
+    {
+      "id": "wave-pass",
+      "buttonLabel": "🛒 Wave Pass — R$ 150",
+      "buttonStyle": "Primary",
+      "name": "Wave Pass",
+      "price": 150,
+      "roleId": "1526043118418526369"
+    }
+  ]
+}
