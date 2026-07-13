@@ -173,6 +173,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../lib/db
+      abacatepay-nodejs-sdk:
+        specifier: ^1.6.0
+        version: 1.6.0
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -1546,6 +1549,9 @@ packages:
   '@vladfrangu/async_event_emitter@2.4.7':
     resolution: {integrity: sha512-Xfe6rpCTxSxfbswi/W/Pz7zp1WWSNn4A0eW4mLkQUewCrXXtMj31lCg+iQyTkh/CkusZSq9eDflu7tjEDXUY6g==}
     engines: {node: '>=v14.0.0', npm: '>=7.0.0'}
+
+  abacatepay-nodejs-sdk@1.6.0:
+    resolution: {integrity: sha512-vcFfVNRVzcPr+2HarwOLeDarIbdcSjJPwYIaZExwfr3z+x5xwdHZWyCFi5m7WennmQDh9JbdEvwFJZutlyKixA==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -4336,6 +4342,8 @@ snapshots:
       - supports-color
 
   '@vladfrangu/async_event_emitter@2.4.7': {}
+
+  abacatepay-nodejs-sdk@1.6.0: {}
 
   accepts@2.0.0:
     dependencies:
