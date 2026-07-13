@@ -49,6 +49,7 @@ interface ProductConfig {
 }
 
 interface ProductsConfig {
+  storeOpen: boolean;
   embed: { title: string; description: string; color: string; footer: string };
   products: ProductConfig[];
 }
@@ -93,10 +94,14 @@ const styleMap: Record<string, ButtonStyle> = {
 };
 
 function buildEmbedAndRows(config: ProductsConfig) {
+  const statusLine = config.storeOpen
+    ? ""
+    : "\n\n🔴 **Vendas temporariamente fechadas.** Em breve voltaremos!";
+
   const embed = new EmbedBuilder()
-    .setColor(hexToNumber(config.embed.color))
+    .setColor(config.storeOpen ? hexToNumber(config.embed.color) : 0xed4245)
     .setTitle(config.embed.title)
-    .setDescription(config.embed.description)
+    .setDescription(config.embed.description + statusLine)
     .setFooter({ text: config.embed.footer })
     .setTimestamp();
 
@@ -109,13 +114,40 @@ function buildEmbedAndRows(config: ProductsConfig) {
           new ButtonBuilder()
             .setCustomId(`btn_${p.id}`)
             .setLabel(p.buttonLabel)
-            .setStyle(styleMap[p.buttonStyle] ?? ButtonStyle.Primary),
+            .setStyle(styleMap[p.buttonStyle] ?? ButtonStyle.Primary)
+            .setDisabled(p.type === "buy" && !config.storeOpen),
         ),
       ),
     );
   }
 
   return { embed, rows };
+}
+
+// ─── Painel de status ─────────────────────────────────────────────────────────
+
+function buildStatusPanel(storeOpen: boolean): { embed: EmbedBuilder; row: ActionRowBuilder<ButtonBuilder> } {
+  const embed = new EmbedBuilder()
+    .setColor(storeOpen ? 0x57f287 : 0xed4245)
+    .setTitle("⚙️ Controle de Vendas")
+    .addFields({ name: "Status atual", value: storeOpen ? "🟢 Aberta" : "🔴 Fechada", inline: false })
+    .setDescription("Use os botões abaixo para abrir ou fechar as vendas.\nO painel público será atualizado automaticamente.")
+    .setTimestamp();
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("status_open")
+      .setLabel("🟢 Abrir Vendas")
+      .setStyle(ButtonStyle.Success)
+      .setDisabled(storeOpen),
+    new ButtonBuilder()
+      .setCustomId("status_close")
+      .setLabel("🔴 Fechar Vendas")
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(!storeOpen),
+  );
+
+  return { embed, row };
 }
 
 // ─── Cliente ─────────────────────────────────────────────────────────────────
@@ -139,12 +171,17 @@ async function registerCommands(): Promise<void> {
     .setDescription("Personaliza o painel de vendas")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
 
+  const status = new SlashCommandBuilder()
+    .setName("status")
+    .setDescription("Abre o painel de controle de vendas")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
+
   const rest = new REST().setToken(token);
   await rest.put(Routes.applicationGuildCommands(clientId, GUILD_ID), {
-    body: [comprar.toJSON(), personalizar.toJSON()],
+    body: [comprar.toJSON(), personalizar.toJSON(), status.toJSON()],
   });
 
-  logger.info("Slash commands registrados: /comprar, /personalizar");
+  logger.info("Slash commands registrados: /comprar, /personalizar, /status");
 }
 
 // ─── Menu principal ───────────────────────────────────────────────────────────
@@ -662,6 +699,10 @@ export async function startBot(): Promise<void> {
             components: [buildMainMenu()],
             ephemeral: true,
           });
+        } else if (interaction.commandName === "status") {
+          const config = loadConfig();
+          const { embed, row } = buildStatusPanel(config.storeOpen);
+          await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
         }
       } else if (interaction.isStringSelectMenu()) {
         if (interaction.customId === "menu_personalizar") {
@@ -672,7 +713,17 @@ export async function startBot(): Promise<void> {
       } else if (interaction.isModalSubmit()) {
         await handleModalSubmit(interaction);
       } else if (interaction.isButton()) {
-        await handlePanelButton(interaction);
+        // Botões de controle de status
+        if (interaction.customId === "status_open" || interaction.customId === "status_close") {
+          const config = loadConfig();
+          config.storeOpen = interaction.customId === "status_open";
+          saveConfig(config);
+          const { embed, row } = buildStatusPanel(config.storeOpen);
+          await interaction.update({ embeds: [embed], components: [row] });
+          logger.info({ storeOpen: config.storeOpen }, "Status da loja alterado");
+        } else {
+          await handlePanelButton(interaction);
+        }
       }
     } catch (err) {
       logger.error({ err }, "Erro não tratado em interaction");
